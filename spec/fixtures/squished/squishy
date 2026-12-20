@@ -1,0 +1,3 @@
+Main "driver.lua"
+Module "vendor.helper" "lib/helper.lua"
+Output "../dist/driver.lua"

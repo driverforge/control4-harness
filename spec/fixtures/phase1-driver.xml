@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<devicedata>
+  <name>Receiver</name>
+  <version>15</version>
+  <capabilities><has_discrete_volume_control>False</has_discrete_volume_control></capabilities>
+  <marker><item a="x &gt; y">a &amp; b</item></marker>
+  <config>
+    <properties>
+      <property><name>Label</name><type>STRING</type><default>Up &amp; Away</default></property>
+      <property><name>Other</name><type>STRING</type><default/></property>
+    </properties>
+    <actions>
+      <action><name>Test</name><command>TEST</command></action>
+    </actions>
+  </config>
+  <connections>
+    <connection>
+      <id>202</id>
+      <connectionname>HDMI</connectionname>
+      <consumer>False</consumer>
+      <classes><class><classname>HDMI</classname></class></classes>
+    </connection>
+    <connection>
+      <id>6001</id>
+      <type>NETWORK</type>
+      <address>192.0.2.1</address>
+    </connection>
+  </connections>
+  <proxies>
+    <proxy proxybindingid="5001">receiver.c4i</proxy>
+    <proxy proxybindingid="5003">audio.c4i</proxy>
+  </proxies>
+</devicedata>

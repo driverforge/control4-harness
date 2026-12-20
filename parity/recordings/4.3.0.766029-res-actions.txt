@@ -1,0 +1,12 @@
+HARNESS_PARITY offline.sendOk=true
+HARNESS_PARITY offline.returnCount=0
+HARNESS_PARITY offline.returnType=nil
+HARNESS_PARITY offline.returnValue=nil
+HARNESS_PARITY write.persisted=written
+HARNESS_PARITY write.persistData=written
+HARNESS_PARITY write.property=written
+HARNESS_PARITY property.callbackCount=0
+HARNESS_PARITY read.persisted=written
+HARNESS_PARITY read.persistData=written
+HARNESS_PARITY read.property=written
+HARNESS_PARITY property.callbackCount=0

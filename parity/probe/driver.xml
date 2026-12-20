@@ -1,0 +1,48 @@
+<devicedata>
+  <copyright>Copyright 2026</copyright>
+  <creator>Driverforge Pty Ltd</creator>
+  <manufacturer>Driverforge</manufacturer>
+  <name>df_harness_parity_probe</name>
+  <model>Harness Parity Probe</model>
+  <created>12/5/2026 12:00:00 AM</created>
+  <modified>1/1/1970 00:00:00 AM</modified>
+  <version>2026120501</version>
+  <agent>false</agent>
+  <small>devices_sm/c4.gif</small>
+  <large>devices_lg/c4.gif</large>
+  <control>lua_gen</control>
+  <controlmethod>ip</controlmethod>
+  <driver>DriverWorks</driver>
+  <proxies qty="1">
+    <proxy name="df_harness_parity_probe">df_harness_parity_probe</proxy>
+  </proxies>
+  <combo>true</combo>
+  <config>
+    <script jit="1" file="driver.lua"/>
+    <actions>
+      <action>
+        <name>Read Probe State</name>
+        <command>READ_STATE</command>
+      </action>
+      <action>
+        <name>Write Probe State</name>
+        <command>WRITE_STATE</command>
+      </action>
+      <action>
+        <name>Probe Offline Send</name>
+        <command>OFFLINE_SEND</command>
+      </action>
+      <action>
+        <name>Probe Call Results</name>
+        <command>PROBE_CALLS</command>
+      </action>
+    </actions>
+    <properties>
+      <property>
+        <name>Probe Value</name>
+        <type>STRING</type>
+        <default>initial</default>
+      </property>
+    </properties>
+  </config>
+</devicedata>

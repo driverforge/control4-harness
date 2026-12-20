@@ -1,0 +1,41 @@
+# CI for Harness, the Driverforge test library for Control4 drivers.
+#
+# Runs on every pull request, including those from forks: the busted suite on
+# Lua 5.1 and LuaJIT, and a check that docs/coverage.md matches the mocks.
+#
+# Reproduce it locally — the commands are the same ones CI runs:
+#
+#   busted --lua=lua
+#   busted --lua=luajit
+#   diff -u docs/coverage.md <(lua bin/coverage.lua)
+#
+# It runs in ghcr.io/driverforge/anvil-lua, the public driver-CI toolchain
+# image (Lua 5.1, LuaRocks, busted), pinned so a pull request fails for its own
+# change rather than for a toolchain that moved.
+
+agents:
+  queue: linux-small-public
+
+steps:
+  - label: ':lua: Test'
+    key: test
+    notify:
+      - github_commit_status:
+          context: buildkite/test
+    timeout_in_minutes: 20
+    plugins:
+      - docker#v5.11.0:
+          image: ghcr.io/driverforge/anvil-lua:1.0.0
+          environment:
+            - HOME=/tmp
+    command: |
+      set -eu
+      apt-get update -qq
+      apt-get install -y --no-install-recommends libexpat1-dev libssl-dev libzip-dev luajit
+      for rock in dkjson lua-zip luaexpat luafilesystem openssl; do
+        luarocks install "$$rock"
+      done
+      busted --lua=lua
+      busted --lua=luajit
+      lua bin/coverage.lua > /tmp/coverage.md
+      diff -u docs/coverage.md /tmp/coverage.md

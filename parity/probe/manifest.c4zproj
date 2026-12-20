@@ -1,0 +1,6 @@
+<Driver type="c4z" name="df_harness_parity_probe" squishLua="false">
+  <Items>
+    <Item type="file" name="driver.lua"/>
+    <Item type="file" name="driver.xml"/>
+  </Items>
+</Driver>

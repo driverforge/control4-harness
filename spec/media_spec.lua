@@ -1,0 +1,46 @@
+local Harness = require("driverforge.harness")
+local fixture = "spec/fixtures/phase1-driver.lua"
+
+local function call(driver, name, ...)
+  return driver:ExecuteCommand(name, { n = select("#", ...), ... })
+end
+
+describe("DriverWorks media management", function()
+  it("tracks albums and linked tracks with stable IDs", function()
+    local driver = Harness.new():Load({ driver = fixture })
+    local album = call(driver, "MediaAddAlbumInfo", "/album", "Album", {
+      artist = "Artist", songs = { { title = "Intro", location = "/intro", track_no = 1 } },
+    })
+    local song = call(driver, "MediaAddSongInfo", "/closing", "Closing Tracks")
+    call(driver, "MediaLinkSongToAlbum", album, song, 2)
+    assert.equals("/closing", call(driver, "MediaGetSongLocation", song))
+    local songs = call(driver, "MediaGetSongsForAlbum", album)
+    assert.equals("/closing", songs[song])
+    assert.same({ [album] = "/album" }, call(driver, "MediaGetAllAlbums"))
+    call(driver, "MediaModifyAlbumInfo", album, "/moved", "New title")
+    local entry = call(driver, "MediaGetAlbumInfo", album)
+    assert.equals("New title", entry.name)
+    assert.equals("Artist", entry.artist)
+    assert.equals("/moved", call(driver, "MediaGetAlbumLocation", album))
+    call(driver, "MediaRemoveSong", song)
+    assert.is_nil(call(driver, "MediaGetSongsForAlbum", album)[song])
+  end)
+
+  it("isolates media contexts and returns detached movie and broadcast records", function()
+    local harness = Harness.new()
+    local driver = harness:Load({ driver = fixture })
+    local other = harness:Load({ driver = fixture })
+    local movie = call(driver, "MediaAddMovieInfo", "/movie", "Movie", { rating = "G" })
+    local broadcast = call(driver, "MediaAddBroadcastVideoInfo", "/live", "Station")
+    local info = call(driver, "MediaGetMovieInfo", movie)
+    info.title = "mutated"
+    assert.equals("Movie", call(driver, "MediaGetMovieInfo", movie).title)
+    assert.equals("Station", call(driver, "MediaGetBroadcastVideoInfo", broadcast).name)
+    assert.same({}, call(other, "MediaGetAllMovies"))
+    call(other, "MediaSetDeviceContext", driver.id)
+    assert.same({ [movie] = "/movie" }, call(other, "MediaGetAllMovies"))
+    assert.same({ [broadcast] = "/live" }, call(other, "MediaGetAllBroadcastVideo"))
+    call(other, "MediaRemoveAllMedia")
+    assert.same({}, call(driver, "MediaGetAllMovies"))
+  end)
+end)

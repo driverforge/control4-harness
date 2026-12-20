@@ -1,0 +1,5 @@
+/luacov.report.out
+/luacov.stats.out
+/reports/
+/control4-harness-[0-9]*.rockspec
+/control4-harness-*.rock
