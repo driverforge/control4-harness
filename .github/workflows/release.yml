@@ -1,31 +1,65 @@
-name: Publish LuaRock
+name: Release
+
+# Releases Harness to LuaRocks from this repository, the public one, so the
+# attestation binds the rock to a workflow and commit anyone can inspect.
+#
+# Started with a version, it tests main, tags it, packs the source rock from
+# that tag (the rockspec's source is the tag), attests the rockspec and rock,
+# uploads exactly those to LuaRocks and publishes the GitHub Release. A
+# failure before the upload removes the tag again, so the version can be
+# retried; once uploaded, a LuaRocks version can't be replaced.
 
 on:
-  push:
-    tags:
-      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Harness version to release (e.g., 1.2.0)'
+        required: true
+        type: string
 
 permissions:
   contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
     environment: luarocks
+    permissions:
+      contents: write        # create the tag and the GitHub Release
+      id-token: write        # OIDC, for the attestation
+      attestations: write    # record the provenance statement
+    env:
+      VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
-          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check the version
+        run: |
+          set -eu
+          if ! printf '%s\n' "$VERSION" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+            echo "::error::Version '$VERSION' isn't X.Y.Z"
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::Tag v$VERSION already exists"
+            exit 1
+          fi
+
       - name: Install Lua 5.1 and development libraries
         run: |
           sudo apt-get update
           sudo apt-get install -y lua5.1 liblua5.1-0-dev luajit luarocks libssl-dev libexpat1-dev libzip-dev
-      - name: Test and build the rock
-        id: package
+
+      - name: Test
         run: |
           set -eu
           tree="$(mktemp -d)"
-          rockspec="$(bin/release-rockspec.sh "$GITHUB_REF_NAME")"
           for rock in dkjson lua-zip luaexpat luafilesystem openssl busted; do
             luarocks --lua-version 5.1 --tree "$tree" install "$rock"
           done
@@ -33,14 +67,67 @@ jobs:
           diff -u docs/coverage.md <(lua5.1 bin/coverage.lua)
           "$tree/bin/busted" --lua=lua5.1
           "$tree/bin/busted" --lua=luajit
-          luarocks --lua-version 5.1 make --tree "$tree" --deps-mode=none "$rockspec"
-          printf 'rockspec=%s\n' "$rockspec" >> "$GITHUB_OUTPUT"
-      - name: Upload immutable version
+          luarocks --lua-version 5.1 make --tree "$tree" --deps-mode=none control4-harness-dev-1.rockspec
+
+      - name: Tag the release
+        id: tag
+        run: |
+          set -eu
+          git tag "v$VERSION" "$GITHUB_SHA"
+          git push origin "refs/tags/v$VERSION"
+
+      - name: Pack the source rock
+        id: package
+        run: |
+          set -eu
+          rockspec="$(bin/release-rockspec.sh "v$VERSION")"
+          # Packs from the tag just pushed: the source rock LuaRocks serves.
+          luarocks --lua-version 5.1 pack "$rockspec"
+          rock="${rockspec%.rockspec}.src.rock"
+          test -f "$rock"
+          printf 'rockspec=%s\nrock=%s\n' "$rockspec" "$rock" >> "$GITHUB_OUTPUT"
+
+      # Attest the exact bytes that get uploaded; nothing may touch them after.
+      # Verify a downloaded rock with
+      # `gh attestation verify <file> --repo driverforge/control4-harness`.
+      - name: Attest build provenance
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: |
+            ${{ steps.package.outputs.rockspec }}
+            ${{ steps.package.outputs.rock }}
+
+      - name: Upload to LuaRocks
+        id: upload
         env:
           # LuaRocks uses the publishing account as the install namespace.
           # This key must belong to the driverforge account.
           LUAROCKS_API_KEY: ${{ secrets.LUAROCKS_API_KEY }}
           RELEASE_ROCKSPEC: ${{ steps.package.outputs.rockspec }}
+          RELEASE_ROCK: ${{ steps.package.outputs.rock }}
         run: |
+          set -eu
           test -n "$LUAROCKS_API_KEY"
-          luarocks --lua-version 5.1 upload "$RELEASE_ROCKSPEC" --api-key="$LUAROCKS_API_KEY"
+          # Uploads the attested source rock rather than packing another.
+          luarocks --lua-version 5.1 upload "$RELEASE_ROCKSPEC" "$RELEASE_ROCK" --temp-key="$LUAROCKS_API_KEY"
+
+      - name: Stage the attestation bundle
+        run: |
+          cp "${{ steps.attest.outputs.bundle-path }}" "control4-harness-$VERSION-1.sigstore.json"
+
+      - name: Create the GitHub Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: v${{ inputs.version }}
+          generate_release_notes: true
+          files: |
+            ${{ steps.package.outputs.rockspec }}
+            ${{ steps.package.outputs.rock }}
+            control4-harness-${{ inputs.version }}-1.sigstore.json
+
+      # Before the upload nothing is published, so the tag goes and the
+      # version can be released again.
+      - name: Remove the tag after a failed release
+        if: failure() && steps.tag.outcome == 'success' && steps.upload.outcome != 'success'
+        run: git push origin --delete "refs/tags/v$VERSION"

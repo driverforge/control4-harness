@@ -3,9 +3,10 @@
 --   lua bin/api-versions.lua <versions.json>          rewrite the vendored module
 --   lua bin/api-versions.lua --check <versions.json>  fail if it differs
 --
--- The JSON is the CLI's pkg/c4api/versions.json, as printed by
--- `driverforge api-versions`. The CLI owns the generator; this
--- script only copies its output, so both read the same first OS for each call.
+-- The JSON is the table `driverforge api-versions` prints: the `api` table of
+-- the published Control4 definitions. The definitions own the generator; this
+-- script only copies its output, so Harness and the CLI read the same first OS
+-- for each call.
 local json = require("dkjson")
 
 local OUTPUT = "driverforge/harness/api_versions.lua"
