@@ -77,27 +77,12 @@ jobs:
           git tag "v$VERSION" "$GITHUB_SHA"
           git push origin "refs/tags/v$VERSION"
 
-      - name: Pack the source rock
+      - name: Write the release rockspec
         id: package
         run: |
           set -eu
           rockspec="$(bin/release-rockspec.sh "v$VERSION")"
-          # Packs from the tag just pushed: the source rock LuaRocks serves.
-          luarocks --lua-version 5.1 pack "$rockspec"
-          rock="${rockspec%.rockspec}.src.rock"
-          test -f "$rock"
-          printf 'rockspec=%s\nrock=%s\n' "$rockspec" "$rock" >> "$GITHUB_OUTPUT"
-
-      # Attest the exact bytes that get uploaded; nothing may touch them after.
-      # Verify a downloaded rock with
-      # `gh attestation verify <file> --repo driverforge/control4-harness`.
-      - name: Attest build provenance
-        id: attest
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
-        with:
-          subject-path: |
-            ${{ steps.package.outputs.rockspec }}
-            ${{ steps.package.outputs.rock }}
+          printf 'rockspec=%s\nrock=%s\n' "$rockspec" "${rockspec%.rockspec}.src.rock" >> "$GITHUB_OUTPUT"
 
       - name: Upload to LuaRocks
         id: upload
@@ -110,8 +95,23 @@ jobs:
         run: |
           set -eu
           test -n "$LUAROCKS_API_KEY"
-          # Uploads the attested source rock rather than packing another.
-          luarocks --lua-version 5.1 upload "$RELEASE_ROCKSPEC" "$RELEASE_ROCK" --temp-key="$LUAROCKS_API_KEY"
+          # The runner's luarocks (3.8) ignores a source rock given to upload:
+          # it always packs one from the tag into the working directory and
+          # sends that. Let it, and attest the rock it sent.
+          test ! -e "$RELEASE_ROCK"
+          luarocks --lua-version 5.1 upload "$RELEASE_ROCKSPEC" --temp-key="$LUAROCKS_API_KEY"
+          test -f "$RELEASE_ROCK"
+
+      # Attest the exact files LuaRocks received; they are also the release
+      # assets. Verify a downloaded rock with
+      # `gh attestation verify <file> --repo driverforge/control4-harness`.
+      - name: Attest build provenance
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: |
+            ${{ steps.package.outputs.rockspec }}
+            ${{ steps.package.outputs.rock }}
 
       - name: Stage the attestation bundle
         run: |
